@@ -1,129 +1,155 @@
 # AXIOM
 
+### Discord security and moderation. Deterministic by design, AI on probation.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/status-board-dark.svg">
+  <img src="assets/diagrams/status-board-light.svg" alt="Status: version v2.9, mode enforce, AI role shadow only, docs cover deployments to 2026-12-13, last synced 2026-12-19." width="100%">
+</picture>
+
 > [!NOTE]
 > This repository publishes the **architecture** of a system running in production. It is a
-> specification, not a deployable copy. The calibration is deliberately withheld — no
-> thresholds, confidence cut-offs, guard patterns, classifier prompts or schedules — because
-> documentation of a detector is a manual for evading it. Identifiers are placeholdered.
+> specification, not a deployable copy. The calibration is deliberately withheld: no
+> thresholds, windows, trigger counts, timeout lengths, patterns, model identifiers, prompts or
+> schedules, because documentation of a detector is a manual for evading it. Identifiers are
+> placeholdered and every example is synthetic.
 
+Axiom reads a live Discord gateway, runs deterministic guards over what it sees, and acts
+through one choke point that can refuse. Its AI sits beside it in shadow, scored against the
+rules, with no vote.
 
-### Autonomous Discord security and channel moderation
-Axiom reads a live Discord gateway, classifies what it sees across text and images,
-and acts. Plenty of bots do that.
-Two things separate this one, and neither is the classifier.
+**v1 was an AI-first ensemble. It was retired on 2026-09-18 and rebuilt from scratch.** The
+history is published, not hidden: [from v1 to v2](docs/GOVERNANCE.md#from-v1-to-v2).
 
 ---
 
 ## 1. IT IS BUILT NOT TO PUNISH THE INNOCENT
-Most people who dislike moderation bots do not dislike moderation. They dislike being
-flagged for a word.
-In a technical community that failure is near-guaranteed, because the vocabulary of
-solicitation is also the vocabulary of ordinary shop talk. "The API costs about the
-same as hosting it" is not an advertisement. "We moved off WhatsApp for support" is not
-a funnel. A keyword filter cannot tell the difference, so it punishes the conversation
-the community exists to have.
-Axiom carries a suite of named, individually-engineered guards whose only purpose is
-declining to act:
 
-| Guard | What it protects |
+In a technical community, the vocabulary of scams is also the vocabulary of shop talk. So
+every guard is designed around what it must leave alone.
+
+| | Guarantee |
 | :--- | :--- |
-| **Technical-context guard** | security and pentest vocabulary is not adult content |
-| **Reported-speech guard** | quoting abuse in order to report it is not abuse |
-| **Hiring guard** | a job post is not an advertisement |
-| **Free-software guard** | sharing something free is not promotion |
-| **Exemption gate** | declared exemptions are honoured |
-| **Deterministic guards** | a whole non-AI layer dedicated to this alone |
-| **First-flag confidence floor** | a first offence requires *higher* confidence than a repeat |
-| **Low-confidence nudge** | uncertainty produces a private nudge, never a punishment |
-Escalation requires **co-occurrence**, never presence. A contact-channel mention alone
-does nothing; a contact-channel mention *together with* selling intent resolves
-immediately. Same vocabulary, different structure — and the structure is the signal.
-The reported-speech distinction is one that human moderation teams routinely get
-wrong. See [FALSE-POSITIVES](docs/FALSE-POSITIVES.md).
+| **Holds, not strikes** | the help-thread guard never punishes on its own; a hit is a hold and a human decides |
+| **A human confirms every strike** | and the last rung needs a typed confirmation |
+| **Appeals** | members can `/appeal` |
+| **Untouchable in code** | the owner, the controllers, bots and staff can never be targeted |
+| **Evidence before action** | nothing is deleted until it is in the locker |
 
-### BOUNDED ENFORCEMENT, AND A QUEUE THAT REPORTS ITSELF
-- **Bounded enforcement for three solicitation species in the general channel** —
-  recruiting-with-DM-funnel, off-platform commercial adverts, and begging — via a
-  three-rung ladder that never bans ([ENFORCEMENT-LADDER](docs/ENFORCEMENT-LADDER.md)).
-  Everything else stays escalate-only.
-- **A queue that tells you when it is stuck.** Approved wipes run through an
-  evidence-locker-first queue with a lease lock and an age tripwire that notifies the
-  operator once per stall ([OPERATIONS](docs/OPERATIONS.md)).
-- **A weekly dry replay** that re-runs the deterministic detectors over the week's
-  un-actioned messages and reports what would fire — so a detector silenced by a
-  downstream guard cannot stay silent for long.
+Read [FALSE-POSITIVES](docs/FALSE-POSITIVES.md).
 
 ## 2. IT ASSUMES ITS OWN AI WILL FAIL
 
+v1 built four layers to survive its AI failing. v2 takes the idea literally: **the AI has no
+vote.** It runs as a log-only second opinion, and its disagreements with the rules are counted
+before it is ever trusted with anything.
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/indicaindependent/axiom/main/assets/diagrams/defence-in-depth-dark.svg">
-  <img src="https://raw.githubusercontent.com/indicaindependent/axiom/main/assets/diagrams/defence-in-depth-light.svg" alt="Four independent layers. Primary classifier with a configured fallback. Vision classifier with its own fallback, so image failure does not affect text coverage. Deterministic backstop requiring no AI at all. Outage retry queue that re-processes anything missed while classifiers were down." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/shadow-vs-vote-dark.svg">
+  <img src="assets/diagrams/shadow-vs-vote-light.svg" alt="Two by two disagreement table: guards flagged or passed against AI says scam or clean. The AI-only cell needs a human, because each is either a real miss or an AI false positive. Counts withheld. No vote until the disagreements are reviewed and the operator decides, on the record." width="100%">
 </picture>
 
+<details>
+<summary>Same diagram as plain text</summary>
 
-| | Layer | Survives |
-| :--- | :--- | :--- |
-| **1** | model ensemble — several text models, two independent vision models | normal operation |
-| **2** | configurable fallback models | a primary being unavailable |
-| **3** | deterministic backstop, **no AI at all** | total inference outage |
-| **4** | retry queue on separate hardware | gaps left while the above were down |
-Layer 3 means coverage *degrades* instead of disappearing. Layer 4 exists because a
-worker-side retry cannot run when the worker is the thing that is broken.
-Both were built in response to measured failures, and both failures are published in
-full in [FAILURE-MODES](docs/FAILURE-MODES.md) — including the outage that left ten
-messages permanently unjudged, and the health check that made a dead process invisible
-for 112 restarts. Those two documents are the ones worth your time.
+```
+                      AI says scam        AI says clean
+Guards flagged        both flag           guards only
+Guards passed         AI only  <── needs  both clean
+                      a human: real miss,
+                      or AI false positive
+Counts withheld. No vote until the disagreements are reviewed
+and the operator decides, on the record.
+```
+</details>
+
+Read [SHADOW-AI](docs/SHADOW-AI.md).
 
 ---
 
-## COMPONENTS
+## ARCHITECTURE
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/architecture-v2-dark.svg">
+  <img src="assets/diagrams/architecture-v2-light.svg" alt="Axiom v2 architecture: the Discord gateway feeds one gateway object; messages go to deterministic guards; every action passes one act choke point that refuses while paused, in shadow mode, against a protected target, or without a case note; evidence goes to a private locker first; notes go to the operator's alert desk; a shadow AI lane writes only to a log and has no path to the choke point." width="100%">
+</picture>
+
+<details>
+<summary>Same diagram as plain text</summary>
 
 ```
-moderation engine    resident Discord gateway + scheduled worker + two databases
-research gateway     authenticated per-consumer research API over a corpus store
-security scanner     read-only web-security audit, invoked from chat
+Discord gateway ──> Gateway object (holds the socket; a scheduled check re-opens it)
+                        ├──> Deterministic guards ──> PASS, or ──> act()
+                        │       act() refuses when paused, in shadow mode, against a
+                        │       protected target, or with no case note (case work)
+                        │       act() ──> evidence locker (first), Discord action,
+                        │                 operator alert desk, helper bot
+                        └╌╌> Shadow AI ╌╌> log only.  No path to act().
+Interactions door (signature-verified) ──> commands ──> act()
+Operator door (keyed; no key = shut)   ──> case tools ──> act()
 ```
-The gateway listener runs as a resident process on operator hardware, because a Worker
-cannot hold a resumable websocket across cold starts. Its own description of itself:
+</details>
 
-> The brain does all judgment; this feeder is dumb plumbing. Auto-reconnect, resume,
-> backoff. **Never acts, never stores.**
+| Safety rule | How |
+| :--- | :--- |
+| **One inbound door** | interactions are signature-verified; anything unsigned is dropped |
+| **One choke point** | every action goes through `act()`; there is no second path |
+| **Pause works everywhere** | while paused, `act()` refuses every action |
+| **Mode is code** | shadow or enforce is a redeploy the operator approves, never a setting |
+| **No model in the loop** | the AI lane has no edge to `act()` |
+
+## GUARDS
+
+| Guard | Protects | Outcome |
+| :--- | :--- | :--- |
+| **Repeat-post** | every channel, from copy-paste promotion | later copies removed; persistent repeats get a brief timeout |
+| **Help-thread** (seven signal families) | people asking for help | **hold** only; a human confirms every strike |
+| **DM-solicitation watch** | members | a watch note to the operator |
+| **Standby** | the AI helper, from members already timed out | the member is placed on Standby |
+
+Read [GUARDS](docs/GUARDS.md).
+
+## TIMELINE
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/timeline-dark.svg">
+  <img src="assets/diagrams/timeline-light.svg" alt="Timeline, not to scale: 2026-08-26 v1 published; 2026-09-18 v1 retired; 2026-11-11 v2.0 rebuilt on the edge; 2026-11-27 case system; 2026-12-05 v2.2 repeat-post guard; 2026-12-06 v2.3 to v2.7 help guard and Standby; 2026-12-11 v2.8 Translate and v2.9 shadow AI." width="100%">
+</picture>
+
+Every change, dated and in mechanism language: [CHANGELOG](CHANGELOG.md). Synced weekly from
+Axiom's own release notes.
 
 ## DOCUMENTATION
 
-| | Document |
+| Group | Pages |
 | :--- | :--- |
-| | [FALSE-POSITIVES](docs/FALSE-POSITIVES.md) — the guard suite, and why single-signal matching fails |
-| | [FAILURE-MODES](docs/FAILURE-MODES.md) — two real failures, published in full |
-| | [ENFORCEMENT-LADDER](docs/ENFORCEMENT-LADDER.md) — the one documented exception to escalate-only |
-| | [OPERATIONS](docs/OPERATIONS.md) — the scheduled tick, the wipe queue, and its self-checks |
-| | [ARCHITECTURE](docs/ARCHITECTURE.md) — components, data flow, the two-database split |
-| | [PIPELINE](docs/PIPELINE.md) — harvest, judge, evidence, act — and backfill |
-| | [CLASSIFICATION](docs/CLASSIFICATION.md) — the ensemble and the verdict taxonomy |
-| | [THREAT-MODEL](docs/THREAT-MODEL.md) — scope, non-scope, acknowledged trade-offs |
-| | [TRUST-TIERS](docs/TRUST-TIERS.md) — authority derived from Discord permission bits |
-| | [COMMANDS](docs/COMMANDS.md) — the command surface by required tier |
-| | [CONFIGURATION](docs/CONFIGURATION.md) — operator-tunable behaviour |
-| | [GOVERNANCE](docs/GOVERNANCE.md) — dated, attributed, forward-only policy changes |
-| | [PRIVACY](docs/PRIVACY.md) — what is retained, and who can reach it |
-| | [SCANNER](docs/SCANNER.md) — the companion security scanner |
-| | [RESEARCH-GATEWAY](docs/RESEARCH-GATEWAY.md) — the corpus and research API |
+| **Run** | [ARCHITECTURE](docs/ARCHITECTURE.md) · [OPERATIONS](docs/OPERATIONS.md) · [COMMANDS](docs/COMMANDS.md) |
+| **Judge** | [GUARDS](docs/GUARDS.md) · [FALSE-POSITIVES](docs/FALSE-POSITIVES.md) · [SHADOW-AI](docs/SHADOW-AI.md) |
+| **Act** | [ENFORCEMENT-LADDER](docs/ENFORCEMENT-LADDER.md) · [CASE-SYSTEM](docs/CASE-SYSTEM.md) |
+| **Trust** | [THREAT-MODEL](docs/THREAT-MODEL.md) · [PRIVACY](docs/PRIVACY.md) · [GOVERNANCE](docs/GOVERNANCE.md) |
+| **History** | [CHANGELOG](CHANGELOG.md) · [FAILURE-MODES](docs/FAILURE-MODES.md) · [v1 archive](docs/v1/README.md) |
+
+## KEY
+
+The diagrams never use colour alone. Every node also has a shape and a word.
+
+| Shape | Word | Meaning |
+| :--- | :--- | :--- |
+| filled circle | PASS | nothing happens |
+| diamond | HOLD | a human decides |
+| filled square | ACT | Axiom takes an action |
+| dashed outline | SHADOW | logs only, never acts |
+
+Every diagram ships in dark and light, with a title, a description, measured contrast and a
+plain-text twin. They are rendered from code: [scripts/render_diagrams.py](scripts/render_diagrams.py).
 
 ---
 
-## ON THIS REPOSITORY
-**This is a technical specification, not a deployable implementation** — and for a
-detector that is a security requirement rather than a convenience.
-Documentation of a detector is a manual for evading it. So this repository
-**publishes the architecture and withholds the calibration**: no thresholds, limits,
-confidence floors, windows, model identifiers, guard patterns, prompts or scheduled
-cadences. No real identifiers of any kind. Every example is synthetic.
-You can judge exactly how it is built and why it works. You cannot derive what you
-would need to slip past it.
+## CONTRIBUTING
 
-## CHANGELOG
-Dated, mechanism-level entries for every behaviour change — see
-[CHANGELOG](CHANGELOG.md).
+Two lanes: ideas, wording, docs and false-positive reports in the open; anything about
+detection in private. Read [CONTRIBUTING](.github/CONTRIBUTING.md) and [SECURITY](.github/SECURITY.md).
 
 ## LICENSE
+
 See [LICENSE](LICENSE).

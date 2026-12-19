@@ -1,96 +1,55 @@
-# AXIOM — configuration SHAPE for all three services
+# AXIOM v2: configuration SHAPE
 #
-# Binding NAMES are the useful part of a specification and are published.
-# Every IDENTIFIER is a placeholder. A wrangler.toml carrying real ids is a
-# reconnaissance document even when it contains no secrets.
+# One Worker, one Durable Object. Every name and identifier below is a placeholder.
+# A wrangler.toml carrying real ids is a reconnaissance document even when it
+# contains no secrets. See docs/OPERATIONS.md#configuration.
 
-# ============================================================================
-# 1. MODERATION ENGINE
-# ============================================================================
-name = "axiom-engine"
-main = "src/engine.js"
+name = "<WORKER_NAME>"
+main = "<ENTRY_FILE>"
 compatibility_date = "<YYYY-MM-DD>"
 account_id = "<CF_ACCOUNT_ID>"
-workers_dev = false        # deliberate: no bypass route past the real hostname
 
-# Scheduled sweep. Cadence omitted — knowing when coverage is thinnest is
-# actionable. See docs/ARCHITECTURE.md.
+# The scheduled check that re-opens a dropped gateway socket.
+# Cadence withheld: knowing when coverage is thinnest is actionable.
 [triggers]
-crons = ["<YOUR_CRON_EXPRESSION>"]
+crons = ["<CRON_EXPRESSION>"]
 
+# The gateway object: holds the Discord socket and Axiom's live state.
+[[durable_objects.bindings]]
+name       = "<GATEWAY_OBJECT_BINDING>"
+class_name = "<GATEWAY_OBJECT_CLASS>"
+
+[[migrations]]
+tag         = "<MIGRATION_TAG>"
+new_classes = ["<GATEWAY_OBJECT_CLASS>"]
+
+# The evidence locker: private object storage, one folder per case.
+[[r2_buckets]]
+binding     = "<EVIDENCE_LOCKER_BINDING>"
+bucket_name = "<EVIDENCE_BUCKET_NAME>"
+
+# AI: used only by the log-only shadow second opinion and by Translate.
+# Never by enforcement. Model ids are withheld.
 [ai]
-binding = "AI"             # text + vision ensemble; model ids are configuration
+binding = "<AI_BINDING>"
 
-# NOTE: both databases may hold a table of the SAME NAME with different schemas.
-# Querying the wrong one returns success with an empty result, which is
-# indistinguishable from "nothing ever happened". See docs/ARCHITECTURE.md.
-[[d1_databases]]
-binding       = "BOT_DB"           # guild-local state
-database_name = "<BOT_DB_NAME>"
-database_id   = "<D1_DATABASE_ID>"
+# The helper bot, reached through its keyed internal endpoint.
+[[services]]
+binding = "<HELPER_BOT_BINDING>"
+service = "<HELPER_BOT_SERVICE>"
 
-[[d1_databases]]
-binding       = "VM_DB"            # the moderation record
-database_name = "<VM_DB_NAME>"
-database_id   = "<D1_DATABASE_ID>"
-
+# Shared configuration (for example, earned-role standing).
 [[kv_namespaces]]
-binding = "SESSIONS"
+binding = "<SHARED_CONFIG_BINDING>"
 id      = "<KV_NAMESPACE_ID>"
 
-# Secrets — set with `wrangler secret put NAME`, never committed.
-#   DISCORD_TOKEN · DISCORD_APP_ID · DISCORD_PUBLIC_KEY
-#   INTERNAL_SECRET        authenticates the resident listener's /moderate calls
-#   SCANNER_KEY            authenticates scanner invocation
-#   OWNER_ID               owner-tier identity
-#   ALERT_* (2)            out-of-band operator alerting
-#   SMOKE_TOKEN            gates the smoke-test surface
-#
-# Deployment-specific secrets are omitted. A secret NAME paired with its purpose
-# discloses what a system integrates with.
-#
-# Guild id, channel ids and administrator ids are configuration, NOT literals.
-# Never commit them, and never leave them as plain_text vars in a public example.
+# The operator's alert desk.
+[[d1_databases]]
+binding       = "<ALERT_DESK_BINDING>"
+database_name = "<ALERT_DESK_DB_NAME>"
+database_id   = "<D1_DATABASE_ID>"
 
-# ============================================================================
-# 2. RESEARCH GATEWAY            (separate deployment)
-# ============================================================================
-# name = "axiom-research"
-# workers_dev = false
-#
-# [[r2_buckets]]
-# binding     = "CORPUS"
-# bucket_name = "<R2_BUCKET_NAME>"
-#
-# [[d1_databases]]
-# binding       = "RESEARCH_DB"
-# database_id   = "<D1_DATABASE_ID>"
-#
-# [vars]
-# SCANNER_URL          = "<PRIMARY_SCANNER_URL>"
-# SCANNER_FALLBACK_URL = "<FALLBACK_SCANNER_URL>"   # failover is designed
-#
-# Secrets: one key PER CONSUMER, independently revocable. Key names are omitted
-# because a key named after its consumer discloses which systems exist.
-
-# ============================================================================
-# 3. SECURITY SCANNER            (separate deployment)
-# ============================================================================
-# name = "axiom-scanner"
-# workers_dev = false
-# Secrets: SCANNER_KEY only. Read-only by design — no database, no storage.
-
-# ============================================================================
-# RESIDENT GATEWAY LISTENER — not a Worker
-# ============================================================================
-# Runs under systemd on operator hardware, because a Worker cannot hold a
-# resumable websocket across cold starts. Pure websockets + HTTP client, no
-# Discord library, so it is portable to a container runtime.
-#
-# Environment (file mode 600, never committed):
-#   DISCORD_TOKEN · INTERNAL_SECRET · ENGINE_BASE_URL
-#   GUILD_ID · WATCH_CHANNELS
-#
-# It refuses to start if credentials are absent rather than running degraded.
-# Its supervision is an EXTERNAL black-box check — see docs/FAILURE-MODES.md.
-
+# Secrets are set with `wrangler secret put`, never written here:
+#   the Discord bot token, the interactions public key, the operator door key.
+# The mode (shadow or enforce) is NOT here. It is a code constant, so changing it
+# is a redeploy the operator approves.

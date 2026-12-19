@@ -1,115 +1,75 @@
 # ARCHITECTURE
 
-## THREE SERVICES AND A RESIDENT PROCESS
+### One Worker, one gateway object, one choke point
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/indicaindependent/axiom/main/assets/diagrams/components-dark.svg">
-  <img src="https://raw.githubusercontent.com/indicaindependent/axiom/main/assets/diagrams/components-light.svg" alt="Components and failure domains: the Discord gateway websocket feeds a resident gateway listener on operator hardware forming failure domain A, which feeds a Cloudflare Worker forming failure domain B. The worker classifies, enforces and sweeps, writing to two D1 databases, BOT_DB for guild-local state and VM_DB for the moderation record. The domains fail independently." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/diagrams/architecture-v2-dark.svg">
+  <img src="../assets/diagrams/architecture-v2-light.svg" alt="Axiom v2 architecture: the Discord gateway feeds one gateway object; messages go to deterministic guards; every action passes one act choke point that refuses while paused, in shadow mode, against a protected target, or without a case note; evidence is written to a private locker first; notes go to the operator's alert desk; a shadow AI lane writes only to a log and has no path to the choke point." width="100%">
 </picture>
 
 <details>
 <summary>Same diagram as plain text</summary>
 
 ```
-Discord Gateway  (websocket, resumable session)
-                              |
-                              v
-                   +----------------------+   operator hardware, systemd-supervised
-                   |   GATEWAY LISTENER   |   holds the live session
-                   |   "dumb plumbing"    |   never acts, never stores
-                   +----------------------+
-                              |  POST /moderate
-                              v
-   +--------------------------------------------------+
-   |            MODERATION ENGINE (worker)            |
-   |  interactions · classification · enforcement     |
-   |  scheduled sweep · backfill · evidence           |
-   +--------------------------------------------------+
-        |                |                     |
-        v                v                     v
-   +---------+      +---------+        +------------------+
-   | BOT_DB  |      |  VM_DB  |        |  RESEARCH        |
-   | guild   |      |  the    |        |  GATEWAY (worker)|
-   | state   |      |  record |        |  corpus + API    |
-   +---------+      +---------+        +------------------+
-                                              |
-                                              v
-                                    +------------------+
-                                    | SECURITY SCANNER |
-                                    | (worker, r/o)    |
-                                    +------------------+
-```
+Discord gateway ──> Gateway object (holds the socket; a scheduled check re-opens it)
+                        │
+                        ├──> Deterministic guards ──> PASS (nothing happens)
+                        │            │
+                        │            └──> act()  ── refuses when paused, in shadow mode,
+                        │                   │        against a protected target, or with
+                        │                   │        no case note (case work)
+                        │                   ├──> Evidence locker   (written BEFORE any deletion)
+                        │                   ├──> Discord action    (remove, timeout, ban, purge)
+                        │                   ├──> Operator alert desk
+                        │                   └──> Helper bot        (Standby, Solved; keyed endpoint)
+                        │
+                        └╌╌> Shadow AI ╌╌> log only.  No path to act().
 
+Interactions door (signature-verified) ──> commands ──> act()
+Operator door (keyed; no key = shut)   ──> case tools ──> act()
+```
 </details>
 
-| Service | Role | Relative size |
-| :--- | :--- | :--- |
-| Moderation engine | classification, enforcement, evidence, commands | ~92% of the codebase |
-| Research gateway | authenticated corpus and research API, scanner routing | ~7% |
-| Security scanner | read-only web-security audit | ~1% |
+## THE PIECES
 
-## WHY THE LISTENER IS NOT IN THE WORKER
-A Worker cannot hold a long-lived websocket across cold starts, and Discord's gateway
-expects a persistent, resumable session with heartbeats and sequence tracking. So the
-listener is a resident process and the worker handles everything request-shaped.
-The split has a second benefit that matters more than the first: **the two halves fail
-independently.** A worker deploy does not drop the gateway session, and a gateway
-reconnect does not interrupt interaction handling.
+| Piece | Job |
+| :--- | :--- |
+| **Worker** | the single deployable unit |
+| **Gateway object** | a Durable Object that holds the Discord gateway socket and Axiom's live state |
+| **Scheduled check** | re-opens the socket if it has dropped; a dead-man switch, not a work loop |
+| **act()** | the only function that can change the server; every action goes through it |
+| **Evidence locker** | private object storage, one folder per case, written before anything is deleted |
+| **Alert desk** | the operator's private channel for Axiom's notes and cases |
+| **Helper bot** | the community's AI helper, reached through its keyed internal endpoint |
+| **Shadow AI** | a log-only second opinion ([SHADOW-AI](SHADOW-AI.md)) |
 
-### Design notes on the listener, from its own source
+v1 needed a resident process on operator hardware because a Worker could not hold a
+resumable websocket. v2 moves the socket into a Durable Object, so the whole system is one
+deployment with one failure domain to reason about. The trade-off is published in
+[FAILURE-MODES](FAILURE-MODES.md).
 
-- **No Discord library.** Pure websockets plus an HTTP client, deliberately, so the
-  process is portable to a container runtime later. Portability designed in, not
-  discovered.
-- **Never acts, never stores.** It forwards and nothing else. All judgement lives in the
-  engine, so there is exactly one place where policy is decided.
-- **Refuses to start without credentials** rather than running degraded. A process that
-  starts and silently does nothing is the worst available outcome.
-- **Auto-reconnect with resume and backoff**, so a network blip does not lose the
-  session or hammer the gateway.
-Its supervision is covered in [FAILURE-MODES](FAILURE-MODES.md) — the first failure in
-that document is about the supervisor, not the listener.
+## THE PATH OF A MESSAGE
 
-## WHY THERE ARE TWO DATABASES
+1. The gateway object receives the event.
+2. The deterministic guards read it. Most messages stop here: **PASS**, and no action is taken.
+3. If a guard fires, the result is either a **HOLD** (a human decides) or an action
+   request to `act()`.
+4. `act()` checks its refusal list before doing anything. A refusal is reported, never retried
+   around.
+5. For case work, evidence goes to the locker **before** any deletion.
+6. Selected messages are also copied to the shadow AI, which writes a verdict to a log and
+   stops. Its output is never read by `act()`.
 
-| Binding | Holds | Lifecycle |
-| :--- | :--- | :--- |
-| `BOT_DB` | guild-local state: members, rate limits, trust tiers, legacy records | per-bot |
-| `VM_DB` | the moderation record: decisions, evidence, strike ladders, per-guild config, harvest queue | shared with the wider platform |
-**This split is a documented trap, published because it cost real time.** Both
-databases contain a table named `mod_log`. One holds a legacy manual-moderation shape;
-the other holds the current automated record.
-Querying the wrong one returns a well-formed, plausible, **empty** result rather than an
-error — which reads exactly like "this system has never acted." An audit that checked
-only the first database concluded the moderation pipeline had never run, while it was
-actively enforcing.
-**An absence is only evidence once you have confirmed you asked the right store.**
+## THE SAFETY CONTRACT
 
-## SCHEDULED AND OUT-OF-BAND WORK
+| Rule | How it is enforced |
+| :--- | :--- |
+| **One inbound door for commands** | interactions are signature-verified; anything unsigned is dropped |
+| **One keyed door for case work** | the operator door compares keys in constant time; no key configured means the door is shut |
+| **One choke point** | every action goes through `act()`; there is no second path |
+| **Pause works everywhere** | while paused, `act()` refuses every action |
+| **Some people are never acted on** | the never-act set is in code ([THREAT-MODEL](THREAT-MODEL.md#who-axiom-will-never-act-on)) |
+| **Mode is code, not config** | switching between shadow and enforce is a redeploy the operator approves and announces to the independent grader |
+| **No model in the enforcement loop** | the AI lane has no edge to `act()` |
 
-| Job | Where | Purpose |
-| :--- | :--- | :--- |
-| Engine sweep | worker, recurring | periodic evaluation and reporting |
-| Retry queue | operator hardware | re-judge anything an outage left unjudged |
-| Liveness check | operator hardware | external black-box supervision of the listener |
-| Backfill drivers | operator hardware | batch re-judge history in bounded phases |
-Two jobs run on operator hardware rather than in the worker, for the same reason in both
-cases: **a worker-side job cannot run when the worker is the thing that is broken.**
-Cadences and offsets are intentionally omitted throughout. An adversary who knows
-when coverage is thinnest knows when to post.
-
-## ISOLATION POSTURE
-
-- All three workers have their **public platform subdomain disabled**. Traffic arrives
-  only through the operator's own hostname, so there is no bypass route to a service
-  that skips the intended entry point.
-- The engine holds a **guild allowlist** and will not operate in a server it was not
-  authorised for, independent of whether it was invited.
-- The research gateway authenticates **per consumer**, so a compromised consumer key
-  does not become general access.
-
-## BINDINGS
-See [`wrangler.toml.example`](../wrangler.toml.example) for the shape. Names are
-published because they are the useful part of a specification. Identifiers are
-placeholdered because they are not.
-
+See also: [OPERATIONS](OPERATIONS.md) · [CASE-SYSTEM](CASE-SYSTEM.md) · [GUARDS](GUARDS.md)

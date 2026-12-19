@@ -1,3 +1,7 @@
+> [!WARNING]
+> **Archived. This page describes Axiom v1, which was retired on 2026-09-18.** It is kept
+> unchanged as history. For the system running today, start at the [README](../../README.md).
+
 # RESEARCH GATEWAY
 A separate service that fronts a document corpus and a research API, with
 **per-consumer authentication**. It is how automated consumers reach curated material

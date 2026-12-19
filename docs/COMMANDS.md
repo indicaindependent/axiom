@@ -1,56 +1,29 @@
 # COMMANDS
-Axiom's interaction surface. Responses are **ephemeral by default** — visible only
-to the caller — so using the tool does not disclose what is being investigated.
 
-## MODERATION
+### The v2 command surface
 
-| Command | Minimum tier | Purpose |
+| Command | Who | What it does |
 | :--- | :--- | :--- |
-| `warn` | Moderator | issue a warning and increment the appropriate ladder |
-| `infractions` | Moderator | review a member's accumulated record |
-| `note` / `mod-note` | Moderator | attach a private annotation to a member |
-| `reason` | Moderator | supply or amend the reasoning attached to an action |
-| `target` | Moderator | scope a subsequent action to a member |
-| `action` | Moderator | apply a selected enforcement action |
-| `mod-brief` | Moderator | the moderation summary |
+| **pause** / **play** | the two controllers | stop or resume every action; while paused, `act()` refuses everything |
+| **helpcase** | the operator | work a help-thread case |
+| **present-case** | the operator | post a completed ban case to the moderator channel |
+| **action**, **confirm**, **case** | the operator | case work through the [CASE-SYSTEM](CASE-SYSTEM.md) |
+| **appeal** | any member | appeal a help-thread strike |
+| **Translate** | any member | a message app command (below) |
 
-## INVESTIGATION
+## VISIBILITY AND PERMISSION ARE TWO DIFFERENT CHECKS
 
-| Command | Minimum tier | Purpose |
-| :--- | :--- | :--- |
-| `memberlookup` | Moderator | retrieve what the system holds on a member |
-| `userinfo` / `user` | Member | public-facing account information |
-| `memberlevel` / `level` | Member | standing and progression |
-| `members` | Moderator | membership overview |
-| `guildinfo` | Moderator | server-level summary |
+Discord decides who can **see** a command from the permission it is registered with. Axiom
+decides who can **run** it at runtime. Two operator commands are now registered with the moderator
+permission so the operator can see them, and the runtime check still allows only the operator.
+How this was learned: [FAILURE-MODES](FAILURE-MODES.md#the-commands-that-disappeared).
 
-## ACCESS CONTROL
+## TRANSLATE
 
-| Command | Minimum tier | Purpose |
-| :--- | :--- | :--- |
-| `grant-access` | Owner / Co-admin | extend access to a gated area |
-| `revoke-access` | Owner / Co-admin | withdraw it |
-Access changes are deliberately the narrowest surface in the system, restricted
-above the moderator tier.
+Right-click a message, choose **Apps**, then **Translate**. Axiom translates it into the
+language your Discord client is set to.
 
-## UTILITY
+- The reply is **ephemeral**: only you see it.
+- Axiom **never** posts translations into a channel.
 
-| Command | Minimum tier | Purpose |
-| :--- | :--- | :--- |
-| `scan` | Member | invoke the companion read-only web-security scanner |
-| `help` | Member | command discovery, filtered to the caller's tier |
-| `ping` | Member | liveness |
-| `arrow` | Member | utility |
-
- `help` returns only what the caller can actually invoke. A member cannot enumerate
-the moderation surface, which keeps the command list from doubling as
-reconnaissance.
-
-## DESIGN NOTES
-**Ephemeral-first.** A moderator reviewing a member's history does not broadcast
-that they are doing so. A member receiving a correction is not publicly marked.
-**Tier is checked at invocation, not at registration.** Commands are visible
-according to current authority, not authority at deploy time.
-**Every enforcement command writes evidence** — including who invoked it. Human
-actions are as auditable as automated ones. See [PRIVACY](PRIVACY.md) for retention.
-
+The v1 command surface is archived at [v1/COMMANDS](v1/COMMANDS.md).
