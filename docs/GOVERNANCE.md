@@ -1,57 +1,37 @@
 # GOVERNANCE
 
-### How moderation policy changes are recorded
-A moderation system's behaviour is a policy position, not just an implementation.
-Axiom treats changes to that position as versioned decisions.
+### Dated, attributed, operator-approved
 
 ## THE PRACTICE
-Every tuning decision that alters enforcement is recorded at the point of change
-with three properties:
 
-| Property | Why |
-| :--- | :--- |
-| **Dated** | so a past decision can be evaluated against what was known then |
-| **Attributed** | so there is an accountable author, never an anonymous default |
-| **Forward-only** | so a change of policy does not rewrite history |
-In practice this appears as dated, attributed annotations at the site of each
-decision, in the form:
+Every behaviour change is a dated decision, attributed to the person who approved it, and
+recorded in the [CHANGELOG](../CHANGELOG.md) in mechanism language. Changes are forward-only:
+past decisions stay judged by the policy in force when they were made.
 
-```
-<DATE> — <who approved it>. No retroactive effect: forward-only.
-```
+What needs a record:
 
-## WHY FORWARD-ONLY IS THE LOAD-BEARING PART
-If tightening a rule retroactively re-scored past messages, then:
+- any new guard, or any change to what a guard does
+- any change to the mode (shadow or enforce)
+- any change to the never-act set or to `act()`'s refusal rules
+- any change in what the AI is allowed to do
 
-- a member's standing could worsen without them doing anything
-- past enforcement decisions would stop being reproducible
-- the evidence record would describe a policy that did not exist when the action
-  was taken
-So a change applies to what happens next. **Prior decisions remain judged by the
-policy that was actually in force**, and the evidence record retains the model and
-confidence that produced them.
+Mode changes are redeploys the operator approves and announces to the independent grader.
 
-## WHAT REQUIRES A RECORD
+## FROM V1 TO V2
 
-- any change to a verdict rule or its ordering
-- any change to how signals combine
-- **any model swap**, primary or fallback — this is the easiest change to make and
-  the easiest to forget, because it alters behaviour with no code diff at all
-- any change to the rule text the classifier reasons against
-- any threshold change
+On **2026-09-18**, on the operator's order, Axiom v1 was taken out of service: the resident
+gateway process, its scheduled jobs, the AI ensemble and the redirect ladder. It was archived in
+full rather than deleted ([v1 archive](v1/README.md)).
 
-## WHY THIS IS UNUSUAL AND WHY IT MATTERS
-Most bots have a commit history. A commit history tells you *what changed*. It does
-not tell you *who decided*, *when the decision took effect*, or whether it applied
-backwards.
-For a system that takes action against people, those three are the difference
-between an auditable decision and an unexplained one. When a member asks why they
-were actioned, the answer should be a dated policy and a retained confidence score
-— not a shrug and a diff.
+On **2026-11-11**, Axiom was rebuilt from scratch as v2: one Worker and one Durable Object, with
+safety moved into code and no model in the enforcement loop. Each version since has been added
+as a dated, operator-approved decision ([CHANGELOG](../CHANGELOG.md)).
 
-## THE UNDERLYING PRINCIPLE
+Publishing the retirement is deliberate. A reset that is hidden teaches readers to distrust the
+rest of the history.
 
-> A thing asserted is not a thing checked.
-An enforcement claim is only as good as the record behind it. Governance is what
-makes the record answer questions after the fact instead of merely existing.
+## CONTRIBUTIONS
 
+Community changes follow the same rules: see [CONTRIBUTING](../.github/CONTRIBUTING.md).
+
+The v1 governance page is archived at [v1/GOVERNANCE](v1/GOVERNANCE.md).

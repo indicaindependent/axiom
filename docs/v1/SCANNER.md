@@ -1,3 +1,7 @@
+> [!WARNING]
+> **Archived. This page describes Axiom v1, which was retired on 2026-09-18.** It is kept
+> unchanged as history. For the system running today, start at the [README](../../README.md).
+
 # SECURITY SCANNER
 A read-only web-security audit, invoked from chat. It fetches, inspects and grades — it
 never writes, never authenticates against a target, and never attempts exploitation.

@@ -1,3 +1,7 @@
+> [!WARNING]
+> **Archived. This page describes Axiom v1, which was retired on 2026-09-18.** It is kept
+> unchanged as history. For the system running today, start at the [README](../../README.md).
+
 # CLASSIFICATION
 
 ## AN ENSEMBLE, NOT A CLASSIFIER

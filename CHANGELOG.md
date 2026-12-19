@@ -3,6 +3,74 @@
 All notable changes to the Axiom specification. Dates are the day the behaviour went live
 on the reference deployment. Entries describe mechanisms, never tuning values.
 
+Synced weekly from Axiom's own release notes. **Last synced: 2026-12-19**, covering deployments
+through 2026-12-13. Every v2 entry links the page it changed.
+
+## Unreleased
+
+Nothing yet.
+
+## 2026-12-11 · v2.9 Shadow second opinion
+### Added
+- A language-model scam classifier runs as a log-only second opinion on flagged and
+  scam-shaped messages. It never deletes, times out or posts; its verdicts are logged so its
+  disagreements with the deterministic guards can be counted before it is ever given a vote.
+  See [SHADOW-AI](docs/SHADOW-AI.md).
+
+## 2026-12-11 · Command visibility fix
+### Fixed
+- Two operator commands were registered with a permission the operator does not hold, so
+  Discord hid them from him. They are now registered with the moderator permission; the runtime
+  check still allows only the operator. No intrusion. See [FAILURE-MODES](docs/FAILURE-MODES.md#the-commands-that-disappeared).
+
+## 2026-12-11 · v2.8 Translate
+### Added
+- A message app command translates any message into the requester's Discord language. The reply
+  is ephemeral; Axiom never posts translations into a channel. See [COMMANDS](docs/COMMANDS.md#translate).
+
+## 2026-12-06 · v2.3 to v2.7 Help-thread guard, Standby, Solved
+### Added
+- Help-thread guard: seven deterministic signal families. A hit is a hold: evidence archived,
+  reply removed, one neutral notice, a case to the operator. Strikes are applied only after the
+  operator confirms; the last rung needs a typed confirmation; members can appeal. See [GUARDS](docs/GUARDS.md#help-thread-guard).
+- Standby: a long timeout places the member on a Standby role that pauses their access to the
+  community's AI helper. Added once per timeout, never re-added after a human removes it. See [GUARDS](docs/GUARDS.md#standby).
+- "Solved:" replies mark a help post solved and credit the helpers they mention. See [GUARDS](docs/GUARDS.md#solved).
+### Changed
+- Axiom's routine notes go to the operator's private alert desk, not the moderator channel. A
+  case reaches the moderator channel only after a completed ban, by operator command. See [CASE-SYSTEM](docs/CASE-SYSTEM.md).
+
+## 2026-12-05 · v2.2 Repeat-post guard
+### Added
+- The same author posting the same substantial post across channels is treated as copy-paste
+  promotion: the first copy stays, later copies are removed, persistent repeats earn a brief
+  timeout. Staff exempt. Replayed offline on real traffic before going live. See [GUARDS](docs/GUARDS.md#repeat-post-guard).
+
+## 2026-11-27 · Case system and evidence locker
+### Added
+- A keyed operator door for case work. Evidence is written to private storage under the case
+  before any deletion; post, ban and purge refuse unless the case note exists; purge deletes only
+  the messages listed in the case record. No key configured means the door is shut. See [CASE-SYSTEM](docs/CASE-SYSTEM.md).
+
+## 2026-11-11 · v2.0 Rebuilt on the edge
+### Changed
+- One Worker and one Durable Object replace the resident gateway process and the old engine.
+  The object holds the gateway socket; a scheduled check re-opens it if it drops.
+- Safety moved into code: signature-verified interactions, and every action through a single
+  `act()` choke point that refuses while paused, in shadow mode, or against a protected target.
+- Enforcement is deterministic only; no model in the enforcement loop. See [ARCHITECTURE](docs/ARCHITECTURE.md).
+
+## 2026-09-18 · v1 retired
+### Removed
+- The v1 platform (resident gateway, AI ensemble, wipe queue, redirect ladder) was taken out of
+  service on the operator's order and archived in full. See [GOVERNANCE](docs/GOVERNANCE.md#from-v1-to-v2).
+
+---
+
+## v1 history
+
+The entries below describe Axiom v1 and link to the [v1 archive](docs/v1/README.md).
+
 ## 2026-09-09 — Smooth-run batch: the queue that starved, and the logs that did not exist
 
 ### Fixed
@@ -11,7 +79,7 @@ on the reference deployment. Entries describe mechanisms, never tuning values.
   one database write per member, and exhausted the per-invocation subrequest budget before
   the wipe step was reached. The roster sync now writes in fixed-size batches, cutting its
   subrequest count by roughly two orders of magnitude, and the wipe step runs *before* the
-  sync on every tick. See [OPERATIONS.md](docs/OPERATIONS.md#the-scheduled-tick).
+  sync on every tick. See [OPERATIONS.md](docs/v1/OPERATIONS.md#the-scheduled-tick).
 - **Roster reconcile never completing.** A side effect of the same starvation: the
   "who has left the server" reconcile at the end of the sync had not been reached in weeks.
   The first completed tick after the fix flagged a backlog of leavers at once.
@@ -48,7 +116,7 @@ on the reference deployment. Entries describe mechanisms, never tuning values.
   and beyond: a longer timeout and an operator ping for the ban decision. Staff exempt;
   general channel only; fails closed on the locker. This is the operator's explicit,
   documented exception to the "deterministic rules escalate only" rule — see
-  [ENFORCEMENT-LADDER.md](docs/ENFORCEMENT-LADDER.md).
+  [ENFORCEMENT-LADDER.md](docs/v1/ENFORCEMENT-LADDER.md).
 - **Same-author window.** A funnel split across two messages ("looking for a partner…"
   then, later, "let's talk in DM") evades any single-message rule. When one message
   carries only a partial signal, the author's recent messages in the channel are joined
